@@ -92,6 +92,8 @@ computers* and enter it.
   tap a widget to configure it (sensor, style, colour, range, warn/critical
   thresholds). **Add** offers ring and bar gauges, graphs, numbers, per-core
   usage or clock speed, top processes, a clock, action buttons and text.
+  Ring gauges for CPU, memory and GPU readings carry the part's name
+  underneath (CPU model, memory size, type and speed, GPU model).
 * **Several computers:** each computer has its own dashboards. The pill in the
   dock opens a switcher with a live card per computer; tap one to switch, or
   swipe sideways. A dual-boot PC keeps separate dashboards for each system.

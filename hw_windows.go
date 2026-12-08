@@ -12,8 +12,10 @@ package main
 // standard summary sensors (CPU temperature, Fan 1, ...).
 
 import (
+	"context"
 	"encoding/binary"
 	"math"
+	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
@@ -368,4 +370,38 @@ func platformExtras() []extraReading {
 		out = append(out, e)
 	}
 	return out
+}
+
+// SMBIOS memory type codes, as Win32_PhysicalMemory.SMBIOSMemoryType reports them.
+var smbiosMemoryTypes = map[int]string{20: "DDR", 21: "DDR2", 24: "DDR3", 26: "DDR4", 27: "LPDDR", 28: "LPDDR2", 29: "LPDDR3", 30: "LPDDR4", 34: "DDR5", 35: "LPDDR5"}
+
+// platformMemory asks WMI for the installed modules (no admin rights needed).
+func platformMemory() memoryModules {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	script := `Get-CimInstance Win32_PhysicalMemory | ForEach-Object { "$($_.Capacity)|$($_.SMBIOSMemoryType)|$($_.ConfiguredClockSpeed)|$($_.Speed)" }`
+	out, err := quiet(exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", script)).Output()
+	if err != nil {
+		return memoryModules{}
+	}
+	var m memoryModules
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Split(strings.TrimSpace(line), "|")
+		if len(f) != 4 {
+			continue
+		}
+		size, _ := strconv.ParseUint(f[0], 10, 64)
+		m.Bytes += size
+		if code, _ := strconv.Atoi(f[1]); m.Type == "" {
+			m.Type = smbiosMemoryTypes[code]
+		}
+		speed, _ := strconv.Atoi(f[2])
+		if speed == 0 {
+			speed, _ = strconv.Atoi(f[3])
+		}
+		if speed > 0 && (m.SpeedMHz == 0 || speed < m.SpeedMHz) {
+			m.SpeedMHz = speed
+		}
+	}
+	return m
 }

@@ -58,6 +58,7 @@ type Hub struct {
 	mu   sync.Mutex
 	subs map[*client]struct{}
 	hist []sample
+	hw   Hardware // filled in shortly after start; see main
 }
 
 type sample struct {
@@ -117,7 +118,7 @@ func (h *Hub) hello() []byte {
 	msg, _ := json.Marshal(map[string]any{
 		"type":        "hello",
 		"proto":       protoVer,
-		"server":      map[string]any{"id": h.cfg.ID, "name": h.cfg.Name, "os": runtime.GOOS, "version": version},
+		"server":      map[string]any{"id": h.cfg.ID, "name": h.cfg.Name, "os": runtime.GOOS, "version": version, "hardware": h.hw},
 		"interval_ms": h.cfg.IntervalMs,
 		"sensors":     h.col.Sensors(),
 		"actions":     actions,
@@ -400,6 +401,8 @@ func main() {
 	}
 
 	if *listSensors {
+		hw := detectHardware()
+		fmt.Printf("CPU:    %s\nMemory: %s\nGPU:    %s\n\n", hw.CPU, hw.Memory, strings.Join(hw.GPUs, ", "))
 		col := NewCollector(cfg)
 		time.Sleep(3500 * time.Millisecond) // let the slow sources report once
 		col.Collect()
@@ -427,6 +430,15 @@ func main() {
 	ln := listen(app)
 	app.hub = &Hub{cfg: cfg, col: NewCollector(cfg), subs: map[*client]struct{}{}}
 	go app.hub.run()
+	// Identifying the hardware can take a second or two (it asks the OS), so
+	// it does not hold up start-up: clients get an updated hello when it is in.
+	go func() {
+		hw := detectHardware()
+		app.hub.mu.Lock()
+		app.hub.hw = hw
+		app.hub.mu.Unlock()
+		app.hub.rehello()
+	}()
 
 	static, _ := fs.Sub(clientFS, "client")
 	mux := http.NewServeMux()

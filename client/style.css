@@ -109,8 +109,18 @@ body.editing #grid { padding-bottom: 110px; }
 .stale .val { opacity: .35; }
 
 /* ring — see setRing() in app.js for how the arc is assembled */
-.w-ring .w-body { align-items: center; justify-content: center; padding: clamp(6px, 6cqmin, 16px); }
-.ring { position: relative; height: 100%; aspect-ratio: 1; max-width: 100%; container-type: size; }
+.w-ring .w-body { align-items: center; justify-content: center; padding: clamp(6px, 6cqmin, 16px); gap: clamp(2px, 2.5cqmin, 8px); }
+.ring { position: relative; flex: 1 1 0; min-height: 0; aspect-ratio: 1; max-width: 100%; container-type: size; }
+/* The part being measured ("AMD Ryzen 7 5700X"), as a pill tinted like the gauge. */
+.w-caption {
+  flex: none; max-width: 100%; padding: .32em .95em; border-radius: 99px;
+  font-size: clamp(9px, 5.4cqmin, 13px); font-weight: 600; letter-spacing: .01em; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--c) 45%, var(--fg));
+  background: color-mix(in srgb, var(--c) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 22%, transparent);
+}
+.w-caption[hidden] { display: none; }
 .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .ring .track { fill: none; stroke: var(--track); stroke-width: 9; stroke-linecap: round; }
 .ring .arc { position: absolute; inset: 2.9167cqw; clip-path: polygon(50% 50%, 0 100%, 0 0, 100% 0, 100% 100%); }

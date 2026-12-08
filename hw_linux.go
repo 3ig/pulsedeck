@@ -82,7 +82,40 @@ func platformGPUs() []gpuStat {
 	return gpus
 }
 
-func platformMemUsed() (uint64, bool) { return 0, false } // gopsutil's figure already excludes cache
+// platformMemUsed reports memory in use the way a person watching `top` would
+// expect. The usual figure (total - available, as `free` prints) treats every
+// file page as reclaimable cache. That includes files programs have mapped into
+// their address space, such as a multi-gigabyte model loaded with mmap: the
+// process shows 25 GB while "used" stays at 3 GB. Mapped file pages are
+// therefore counted as used; plain cache (files read but not mapped) is not.
+func platformMemUsed() (uint64, bool) {
+	data, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0, false
+	}
+	kb := map[string]uint64{}
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 2 {
+			v, _ := strconv.ParseUint(f[1], 10, 64)
+			kb[strings.TrimSuffix(f[0], ":")] = v
+		}
+	}
+	total, avail := kb["MemTotal"], kb["MemAvailable"]
+	if total == 0 || avail == 0 || avail > total {
+		return 0, false
+	}
+	used := total - avail
+	// "Mapped" also covers mapped shared memory, which total - available
+	// already counts; add only the file-backed part.
+	if mapped, shmem := kb["Mapped"], kb["Shmem"]; mapped > shmem {
+		used += mapped - shmem
+	}
+	if used > total {
+		used = total
+	}
+	return used * 1024, true
+}
 
 var rapl struct {
 	prevUJ float64
@@ -114,4 +147,45 @@ func platformCPUHW() cpuHW {
 		rapl.prevUJ, rapl.prevT = uj, now
 	}
 	return hw
+}
+
+// platformMemory reads the memory modules that udev publishes from the
+// firmware's hardware table. Unlike dmidecode this needs no root.
+func platformMemory() memoryModules {
+	data, err := os.ReadFile("/run/udev/data/+dmi:id")
+	if err != nil {
+		return memoryModules{}
+	}
+	var m memoryModules
+	speeds := map[string]int{} // per module: configured speed wins over rated
+	for _, line := range strings.Split(string(data), "\n") {
+		key, value, ok := strings.Cut(strings.TrimPrefix(line, "E:"), "=")
+		if !ok || !strings.HasPrefix(key, "MEMORY_DEVICE_") {
+			continue
+		}
+		index, field, _ := strings.Cut(strings.TrimPrefix(key, "MEMORY_DEVICE_"), "_")
+		switch field {
+		case "SIZE":
+			n, _ := strconv.ParseUint(value, 10, 64)
+			m.Bytes += n
+		case "TYPE":
+			if m.Type == "" && !strings.EqualFold(value, "Unknown") {
+				m.Type = value
+			}
+		case "SPEED_MTS":
+			if speeds[index] == 0 {
+				speeds[index], _ = strconv.Atoi(value)
+			}
+		case "CONFIGURED_SPEED_MTS":
+			if n, _ := strconv.Atoi(value); n > 0 {
+				speeds[index] = n
+			}
+		}
+	}
+	for _, s := range speeds {
+		if s > 0 && (m.SpeedMHz == 0 || s < m.SpeedMHz) { // mixed kits run at the slowest
+			m.SpeedMHz = s
+		}
+	}
+	return m
 }

@@ -28,7 +28,10 @@ mobile shells) and origins on loopback / private addresses are accepted.
 {
   "type": "hello",
   "proto": 1,
-  "server": { "id": "k3v9x2mh7qpa", "name": "studio-mac", "os": "darwin", "version": "0.1.0" },
+  "server": {
+    "id": "k3v9x2mh7qpa", "name": "studio-mac", "os": "darwin", "version": "0.1.0",
+    "hardware": { "cpu": "Apple M4 Pro", "memory": "24 GB LPDDR5", "gpus": ["20-core GPU"] }
+  },
   "interval_ms": 1000,
   "sensors": [
     { "id": "cpu.total", "label": "CPU", "group": "CPU", "unit": "%", "kind": "value", "min": 0, "max": 100 }
@@ -40,6 +43,9 @@ mobile shells) and origins on loopback / private addresses are accepted.
 
 * `server.id` identifies the installation. One address can answer as different
   installations over time (a dual-boot PC); clients key saved dashboards on it.
+* `server.hardware` describes the parts, as display text; any field may be
+  missing. `gpus[n]` belongs to the `gpu.<n>.*` sensors. It can be empty in the
+  first hello and arrive in a second one a moment later, once detected.
 * `sensors[].kind` is `value` (number, or short text for plugins) or `list`.
 * `max: 0` means the reading has no natural upper bound; clients auto-scale.
 * `unit` is one of `%`, `B`, `B/s`, `°C`, `W`, `MHz`, `rpm`, `s`, or empty / free text.

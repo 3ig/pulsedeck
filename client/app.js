@@ -181,6 +181,7 @@ class Conn {
       this.retry = 1000;
       this.name = m.server.name;
       this.os = m.server.os;
+      this.hw = m.server.hardware || {};
       this.machine = m.server.id || '';
       if (this.server.machine !== this.machine) { this.server.machine = this.machine; save(); }
       this.interval = m.interval_ms || 1000;
@@ -299,7 +300,8 @@ class DemoConn extends Conn {
     const actions = [['prev', 'Previous', 'prev'], ['playpause', 'Play / Pause', 'play'], ['next', 'Next', 'next'], ['voldown', 'Volume −', 'voldown'], ['volup', 'Volume +', 'volup'], ['mute', 'Mute', 'mute'], ['lock', 'Lock screen', 'lock']].map(([id, label, icon]) => ({ id, label, icon }));
     // Deferred like a real connection, so the caller has registered us first.
     setTimeout(() => {
-      this.onMsg({ type: 'hello', server: { id: this.server.id, name: mac ? 'Studio MacBook' : 'Gaming PC', os: mac ? 'darwin' : 'windows' }, interval_ms: 1000, sensors, actions, history });
+      const hardware = mac ? { cpu: 'Apple M4 Pro', memory: '24 GB LPDDR5', gpus: ['20-core GPU'] } : { cpu: 'AMD Ryzen 7 7800X3D', memory: '32 GB DDR5 · 6000 MHz', gpus: ['GeForce RTX 4070 SUPER'] };
+      this.onMsg({ type: 'hello', server: { id: this.server.id, name: mac ? 'Studio MacBook' : 'Gaming PC', os: mac ? 'darwin' : 'windows', hardware }, interval_ms: 1000, sensors, actions, history });
       this.timer = setInterval(() => this.onMsg({ type: 'data', v: frame() }), 1000);
     }, 0);
   }
@@ -498,10 +500,13 @@ const TYPES = {
     name: 'Ring gauge', hint: 'Circular gauge', w: 3, h: 3, sensor: true,
     // The value arc is two pre-drawn half rings that only ever rotate, so a
     // change is a GPU transform rather than a repaint (see setRing).
-    build: () => h('div', { class: 'ring', html: `<svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="75 100" transform="rotate(135 60 60)"/></svg><div class="arc"><div class="half h1"><div class="rot"><div class="disc"></div></div></div><div class="half h2"><div class="rot"><div class="disc"></div></div></div></div><div class="cap"></div><div class="arm"><div class="cap"></div></div><div class="ring-mid"><span class="val">–</span><span class="unit"></span></div><div class="w-title"></div>` }),
+    build: () => [h('div', { class: 'ring', html: `<svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="75 100" transform="rotate(135 60 60)"/></svg><div class="arc"><div class="half h1"><div class="rot"><div class="disc"></div></div></div><div class="half h2"><div class="rot"><div class="disc"></div></div></div></div><div class="cap"></div><div class="arm"><div class="cap"></div></div><div class="ring-mid"><span class="val">–</span><span class="unit"></span></div><div class="w-title"></div>` }), h('div', { class: 'w-caption', hidden: true })],
     update(el, w, s) {
       setVal(el, w, s);
       setRing(el, fraction(w, s), s.conn);
+      // What this gauge is measuring: the CPU, memory or GPU model.
+      const cap = el.cap || (el.cap = $('.w-caption', el)), text = w.caption === false ? '' : hardwareFor(w.sensor);
+      if (cap.textContent !== text) { cap.textContent = text; cap.hidden = !text; }
     },
   },
   bar: {
@@ -610,6 +615,19 @@ const TYPES = {
     update() {},
   },
 };
+
+// hardwareFor maps a sensor to the part it describes, using the hardware
+// summary the server sent: "AMD Ryzen 7 5700X", "32 GB DDR4 · 3600 MHz", ...
+function hardwareFor(ref) {
+  const [sid, id] = splitRef(ref), hw = conns.get(sid)?.hw;
+  if (!hw || !id) return '';
+  if (/^(cpu\.|temp\.cpu)/.test(id)) return hw.cpu || '';
+  if (/^mem\./.test(id)) return hw.memory || '';
+  const gpu = id.match(/^gpu\.(\d+)\./);
+  if (gpu) return hw.gpus?.[+gpu[1]] || '';
+  if (/^temp\.gpu/.test(id)) return hw.gpus?.[0] || '';
+  return '';
+}
 
 function actionOf(w) {
   const [sid, id] = splitRef(w.action);
@@ -1026,6 +1044,7 @@ function openWidgetEditor(w) {
   if (t.sensor) {
     body.push(field('Shows', select(sensorGroups(), w.sensor, set('sensor')), true));
     body.push(field('Style', seg([['ring', 'Ring'], ['bar', 'Bar'], ['spark', 'Graph'], ['stat', 'Number']], w.type, (v) => { w.type = v; apply(); openWidgetEditor(w); })));
+    if (w.type === 'ring' && hardwareFor(w.sensor)) body.push(field('Model name', seg([[true, 'Show'], [false, 'Hide']], w.caption !== false, (v) => { if (v) delete w.caption; else w.caption = false; apply(); })));
   }
   if (t.action) {
     const own = conns.get(activeServer());
