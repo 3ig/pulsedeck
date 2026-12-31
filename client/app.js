@@ -604,7 +604,7 @@ const TYPES = {
       const text = (node, t) => { if (node.textContent !== t) node.textContent = t; };
       const running = list.filter((g) => g.status === 'running').length;
       text($('.pve-count', el), rows ? `${running} / ${list.length} running` : '');
-      if (!rows) { box.replaceChildren(h('p', { class: 'hint' }, c?.sensors.size ? 'No Proxmox on this computer. Run the server as root on a Proxmox host.' : '')); el.pveBuilt = 0; return; }
+      if (!rows) { box.replaceChildren(h('p', { class: 'hint' }, c?.sensors.size ? 'No Proxmox on this computer. Run the server on a Proxmox host, as root or in the www-data group.' : '')); el.pveBuilt = 0; return; }
       if (el.pveBuilt !== list.length) {
         box.replaceChildren(...list.map(() => h('div', { class: 'guest' }, h('span', { class: 'dot' }), h('b'), h('small'), h('span'), h('span'), h('i'))));
         el.pveBuilt = list.length;

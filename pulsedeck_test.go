@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 )
 
@@ -84,26 +85,40 @@ func TestLocalOnly(t *testing.T) {
 }
 
 func TestParsePVE(t *testing.T) {
-	data := []byte(`[
-	 {"id":"qemu/101","vmid":101,"name":"win11","type":"qemu","status":"stopped","node":"pve","cpu":0,"maxcpu":4,"mem":0,"maxmem":8589934592,"uptime":0},
-	 {"id":"lxc/200","vmid":200,"name":"pihole","type":"lxc","status":"running","node":"pve","cpu":0.0234,"maxcpu":1,"mem":104857600,"maxmem":536870912,"uptime":3600},
-	 {"id":"qemu/9000","vmid":9000,"name":"tmpl","type":"qemu","status":"stopped","node":"pve","template":1},
-	 {"id":"qemu/100","vmid":100,"name":"homeassistant","type":"qemu","status":"running","node":"pve","cpu":0.105,"maxcpu":2,"mem":2147483648,"maxmem":4294967296,"uptime":86400}
-	]`)
-	g, err := parsePVE(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(g) != 3 {
-		t.Fatalf("want 3 guests (template dropped), got %d", len(g))
-	}
-	if g[0].ID != 100 || g[1].ID != 200 || g[2].ID != 101 {
-		t.Errorf("order = %d %d %d, want running first by id: 100 200 101", g[0].ID, g[1].ID, g[2].ID)
-	}
-	if g[1].Type != "ct" || g[0].Type != "vm" || g[0].CPU != 10.5 {
-		t.Errorf("unexpected rows: %+v", g)
-	}
-	if s := pveSummary(g); s["pve.running"] != 2.0 || s["pve.total"] != 3.0 {
-		t.Errorf("summary = %v", s)
+	list := []byte(`{
+"version": 12,
+"ids": {
+"100": { "node": "pve", "type": "qemu", "version": 3 },
+"101": { "node": "pve", "type": "qemu", "version": 4 },
+"200": { "node": "pve", "type": "lxc", "version": 5 },
+"300": { "node": "offline", "type": "lxc", "version": 6 },
+"9000": { "node": "pve", "type": "qemu", "version": 7 }}
+}
+`)
+	// The key changed in Proxmox 9, which also appends fields.
+	for name, format := range map[string][2]string{"8": {"pve2.3-vm/", ""}, "9": {"pve-vm-9.0/", ":2200000000:0:0:0:0:0:0"}} {
+		key, extra := format[0], format[1]
+		stats := []byte("pve2-node/pve:86400::1767187200:0.5:8:0.1:0.01:64000000000:32000000000:0:0:0:0:0:0\n" +
+			"pve2-storage/pve/local:1767187200:100000:5000\n" +
+			key + "101:0:win11:stopped:0:1767187200:4:U:8589934592:U:0:0:U:U:U:U" + extra + "\n" +
+			key + "200:3600:pihole:running:0:1767187200:1:0.0234:536870912:104857600:0:0:1:1:1:1" + extra + "\n" +
+			key + "9000:0:tmpl:stopped:1:1767187200:2:U:2147483648:U:0:0:U:U:U:U" + extra + "\n" +
+			key + "100:86400:homeassistant:running:0:1767187200:2:0.105:4294967296:2147483648:0:0:1:1:1:1" + extra + "\n\x00")
+		g, err := parsePVE(list, stats)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []pveGuest{
+			{ID: 100, Name: "homeassistant", Type: "vm", Status: "running", Node: "pve", CPU: 10.5, Mem: 2147483648, MaxMem: 4294967296, Uptime: 86400},
+			{ID: 200, Name: "pihole", Type: "ct", Status: "running", Node: "pve", CPU: 2.3, Mem: 104857600, MaxMem: 536870912, Uptime: 3600},
+			{ID: 101, Name: "win11", Type: "vm", Status: "stopped", Node: "pve", MaxMem: 8589934592},
+			{ID: 300, Type: "ct", Status: "unknown", Node: "offline"},
+		}
+		if !reflect.DeepEqual(g, want) {
+			t.Errorf("Proxmox %s:\n got %+v\nwant %+v", name, g, want)
+		}
+		if s := pveSummary(g); s["pve.running"] != 2.0 || s["pve.total"] != 4.0 {
+			t.Errorf("Proxmox %s: summary = %v", name, s)
+		}
 	}
 }

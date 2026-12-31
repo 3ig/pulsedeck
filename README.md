@@ -134,7 +134,8 @@ be opened on the computer running Pulsedeck.
 | Everything else a monitoring tool knows | — | — | every HWiNFO reading² |
 | Virtual machines and containers | — | Proxmox VE hosts³ | — |
 
-Only the Proxmox list needs root. `pulsedeck -sensors` prints every reading
+None of it needs root, apart from two Linux readings that need extra access (see ¹
+and ³). `pulsedeck -sensors` prints every reading
 the machine provides. All three columns have been verified on real hardware (Linux and
 Windows on an AMD CPU with an NVIDIA GPU; the AMD/Intel GPU paths and Linux
 motherboard fans are untested).
@@ -163,9 +164,10 @@ standard summary sensors. The free HWiNFO switches shared memory off again
 after 12 hours.
 
 ³ On a Proxmox VE host the server lists every VM and container with its
-state, CPU and memory, for the "Proxmox guests" widget. It reads them with
-Proxmox's own `pvesh` tool, which only root may use, so run the server as root
-on the host (no API token needed).
+state, CPU and memory, for the "Proxmox guests" widget. It reads the status
+files Proxmox itself refreshes every 10 seconds (`/etc/pve/.vmlist` and
+`/etc/pve/.rrd`), so there is nothing to configure and no API token. Run the
+server on the host as root, or as a user in the `www-data` group.
 
 ## Wake with computer (Android)
 
