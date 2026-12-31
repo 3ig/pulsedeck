@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"math"
 	"os/exec"
 	"regexp"
@@ -184,6 +185,18 @@ func NewCollector(cfg *Config) *Collector {
 	add("sys.uptime", "Uptime", "System", "s", "value", 0, 0)
 	add("sys.procs", "Processes", "System", "", "value", 0, 0)
 	add("proc.top", "Top processes", "System", "", "list", 0, 0)
+
+	if pveAvailable() {
+		if guests, err := readPVE(); err == nil {
+			add("pve.guests", "Proxmox guests", "Proxmox", "", "list", 0, 0)
+			add("pve.running", "Guests running", "Proxmox", "", "value", 0, float64(len(guests)))
+			add("pve.total", "Guests", "Proxmox", "", "value", 0, 0)
+			c.setSlow(pveSummary(guests))
+			go c.pveLoop()
+		} else {
+			log.Printf("proxmox: %v (the server must run as root to list guests)", err)
+		}
+	}
 
 	for _, p := range cfg.Plugins {
 		if p.ID == "" || len(p.Command) == 0 {

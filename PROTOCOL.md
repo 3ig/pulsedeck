@@ -96,4 +96,5 @@ match the server's pairing token. Monitoring needs no token; anything that
 | `fan.<n>` | fan speed (rpm) |
 | `gpu.<n>.util` / `mem` / `mem_pct` / `temp` / `power` / `fan` | GPU usage, memory in use, temperature, package power |
 | `sys.uptime`, `sys.procs`, `proc.top` | system |
+| `pve.guests`, `pve.running`, `pve.total` | Proxmox VE hosts only: list of VMs and containers (`id`, `name`, `type` vm/ct, `status`, `cpu` %, `mem`/`maxmem` bytes, `uptime` s), and counts |
 | `plugin.<id>` | user-defined plugin output |

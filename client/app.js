@@ -90,7 +90,7 @@ function load() {
   } catch { /* storage unavailable or corrupt: start fresh */ }
   return defaults();
 }
-let state = DEMO ? { ...defaults(), servers: [{ id: 'demo1', url: '192.168.1.20:7878', token: 'demo' }, { id: 'demo2', url: '192.168.1.31:7878', token: 'demo' }] } : load();
+let state = DEMO ? { ...defaults(), servers: [{ id: 'demo1', url: '192.168.1.20:7878', token: 'demo' }, { id: 'demo2', url: '192.168.1.31:7878', token: 'demo' }, { id: 'demo3', url: '192.168.1.40:7878', token: 'demo' }] } : load();
 function save() {
   if (DEMO) return; // nothing invented is ever stored
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch { toast('Could not save (storage full?)'); }
@@ -259,7 +259,7 @@ window.__pulsedeckResume = () => {
 // A pretend server: same messages a real one sends, generated in the page.
 class DemoConn extends Conn {
   connect() {
-    const mac = this.server.id === 'demo2', cores = mac ? 10 : 16;
+    const mac = this.server.id === 'demo2', lab = this.server.id === 'demo3', cores = mac ? 10 : 16;
     const S = (id, label, group, unit, min = 0, max = 0) => ({ id, label, group, unit, kind: 'value', min, max });
     const sensors = [
       S('cpu.total', 'CPU', 'CPU', '%', 0, 100), S('cpu.freq', 'CPU clock (average)', 'CPU clock', 'MHz', 0, mac ? 4400 : 5000), S('cpu.power', 'CPU power', 'Power', 'W'),
@@ -270,6 +270,8 @@ class DemoConn extends Conn {
       S('gpu.0.util', 'GPU usage', 'GPU', '%', 0, 100), S('gpu.0.mem_pct', 'GPU memory', 'GPU', '%', 0, 100), S('gpu.0.power', 'GPU power', 'GPU', 'W'),
       S('sys.uptime', 'Uptime', 'System', 's'), { id: 'proc.top', label: 'Top processes', group: 'System', unit: '', kind: 'list', min: 0, max: 0 },
     ];
+    if (lab) sensors.push({ id: 'pve.guests', label: 'Proxmox guests', group: 'Proxmox', unit: '', kind: 'list', min: 0, max: 0 }, S('pve.running', 'Guests running', 'Proxmox', '', 0, 7), S('pve.total', 'Guests', 'Proxmox', ''));
+    const guests = [[100, 'homeassistant', 'vm', 2, 4], [101, 'truenas', 'vm', 4, 16], [102, 'docker-host', 'vm', 4, 8], [200, 'pihole', 'ct', 1, 0.5], [201, 'nginx-proxy', 'ct', 1, 0.5], [202, 'jellyfin', 'ct', 4, 4], [110, 'win11-lab', 'vm', 4, 8, 'stopped']];
     for (let i = 0; i < cores; i++) sensors.push(S('cpu.core.' + i, 'Core ' + (i + 1), 'CPU', '%', 0, 100), S('cpu.freq.' + i, (mac ? (i < 4 ? 'E-core ' + (i + 1) : 'P-core ' + (i - 3)) : 'CPU ' + (i + 1)) + ' clock', 'CPU clock', 'MHz', 0, mac ? 4400 : 5000));
     const names = mac ? ['Browser', 'Photo editor', 'Music', 'Mail', 'Terminal'] : ['Game', 'Browser', 'Video editor', 'Chat', 'Music'];
     let t = Math.random() * 100;
@@ -286,6 +288,11 @@ class DemoConn extends Conn {
         'proc.top': names.map((name, i) => ({ name, cpu: Math.max(0, load * 100 * [0.45, 0.25, 0.14, 0.09, 0.05][i] * (0.8 + 0.4 * Math.random())), mem: [2.4, 1.6, 0.9, 0.5, 0.2][i] * 2 ** 30 })),
       };
       v['mem.used_pct'] = (v['mem.used'] / sensors[3].max) * 100;
+      if (lab) {
+        v['pve.guests'] = guests.map(([id, name, type, , gb, status = 'running'], i) => ({ id, name, type, status, cpu: status === 'running' ? Math.max(0.3, 100 * load * [0.3, 0.5, 0.8, 0.05, 0.04, 0.9, 0][i] * (0.7 + 0.6 * Math.random())) : 0, mem: status === 'running' ? gb * 2 ** 30 * (0.35 + 0.4 * wave(60, i * 9)) : 0, maxmem: gb * 2 ** 30, uptime: 86400 * 12 + t }))
+          .sort((a, b) => (b.status === 'running') - (a.status === 'running') || a.id - b.id);
+        v['pve.running'] = 6; v['pve.total'] = 7;
+      }
       let sum = 0;
       for (let i = 0; i < cores; i++) {
         const busy = Math.min(1, Math.max(0.01, load * (0.4 + 1.2 * wave(5 + i, i * 7)) + 0.08 * Math.random()));
@@ -300,8 +307,8 @@ class DemoConn extends Conn {
     const actions = [['prev', 'Previous', 'prev'], ['playpause', 'Play / Pause', 'play'], ['next', 'Next', 'next'], ['voldown', 'Volume −', 'voldown'], ['volup', 'Volume +', 'volup'], ['mute', 'Mute', 'mute'], ['lock', 'Lock screen', 'lock']].map(([id, label, icon]) => ({ id, label, icon }));
     // Deferred like a real connection, so the caller has registered us first.
     setTimeout(() => {
-      const hardware = mac ? { cpu: 'Apple M4 Pro', memory: '24 GB LPDDR5', gpus: ['20-core GPU'] } : { cpu: 'AMD Ryzen 7 7800X3D', memory: '32 GB DDR5 · 6000 MHz', gpus: ['GeForce RTX 4070 SUPER'] };
-      this.onMsg({ type: 'hello', server: { id: this.server.id, name: mac ? 'Studio MacBook' : 'Gaming PC', os: mac ? 'darwin' : 'windows', hardware }, interval_ms: 1000, sensors, actions, history });
+      const hardware = lab ? { cpu: 'Intel Core i5-12500', memory: '64 GB DDR4 · 3200 MHz', gpus: [] } : mac ? { cpu: 'Apple M4 Pro', memory: '24 GB LPDDR5', gpus: ['20-core GPU'] } : { cpu: 'AMD Ryzen 7 7800X3D', memory: '32 GB DDR5 · 6000 MHz', gpus: ['GeForce RTX 4070 SUPER'] };
+      this.onMsg({ type: 'hello', server: { id: this.server.id, name: lab ? 'Homelab' : mac ? 'Studio MacBook' : 'Gaming PC', os: lab ? 'linux' : mac ? 'darwin' : 'windows', hardware }, interval_ms: 1000, sensors, actions, history });
       this.timer = setInterval(() => this.onMsg({ type: 'data', v: frame() }), 1000);
     }, 0);
   }
@@ -586,6 +593,35 @@ const TYPES = {
       });
     },
   },
+  pve: {
+    name: 'Proxmox guests', hint: 'Virtual machines and containers', w: 6, h: 3, flow: [4, 3], server: true, defTitle: 'Proxmox',
+    build: () => [h('div', { class: 'bar-head' }, h('div', { class: 'w-title' }), h('div', { class: 'pve-count' })), h('div', { class: 'pve' })],
+    update(el, w) {
+      const c = conns.get(w.server), rows = c?.values['pve.guests'];
+      if (el.pveRows === rows && el.pveConn === c) return; // same frame object: nothing new
+      el.pveRows = rows; el.pveConn = c;
+      const box = $('.pve', el), list = rows || [];
+      const text = (node, t) => { if (node.textContent !== t) node.textContent = t; };
+      const running = list.filter((g) => g.status === 'running').length;
+      text($('.pve-count', el), rows ? `${running} / ${list.length} running` : '');
+      if (!rows) { box.replaceChildren(h('p', { class: 'hint' }, c?.sensors.size ? 'No Proxmox on this computer. Run the server as root on a Proxmox host.' : '')); el.pveBuilt = 0; return; }
+      if (el.pveBuilt !== list.length) {
+        box.replaceChildren(...list.map(() => h('div', { class: 'guest' }, h('span', { class: 'dot' }), h('b'), h('small'), h('span'), h('span'), h('i'))));
+        el.pveBuilt = list.length;
+      }
+      list.forEach((g, i) => {
+        const row = box.children[i], on = g.status === 'running';
+        const dot = 'dot ' + (on ? 'open' : g.status === 'paused' || g.status === 'suspended' ? 'connecting' : '');
+        if (row.children[0].className !== dot) row.children[0].className = dot;
+        row.classList.toggle('off', !on);
+        text(row.children[1], g.name || `${g.type === 'ct' ? 'CT' : 'VM'} ${g.id}`);
+        text(row.children[2], `${g.type === 'ct' ? 'CT' : 'VM'} ${g.id}`);
+        text(row.children[3], on ? g.cpu.toFixed(0) + '%' : g.status);
+        text(row.children[4], on && g.maxmem ? `${fmt(g.mem, 'B').join(' ')} / ${fmt(g.maxmem, 'B').join(' ')}` : on ? fmt(g.mem, 'B').join(' ') : '');
+        setT(row.children[5], `scaleX(${on ? Math.min(1, g.cpu / 100).toFixed(3) : 0})`);
+      });
+    },
+  },
   clock: {
     name: 'Clock', hint: 'Time and date', w: 3, h: 2,
     build: () => [h('div', { class: 'clock-host' }, h('span', { class: 'dot' }), h('span')), h('div', { class: 'val' }), h('div', { class: 'w-title' })],
@@ -682,6 +718,7 @@ function defaultProfile(conn) {
   } else {
     ws.push(W('cores', 0, y, 6, 3, { server: sid }), W('procs', 6, y, 6, 3, { server: sid }));
   }
+  if (has('pve.guests')) ws.push(W('pve', 0, y + 3, 12, 3, { server: sid }));
   return { id: uid(), name: 'Overview', server: sid, machine: conn.machine || '', widgets: ws };
 }
 
@@ -1073,12 +1110,22 @@ function openWidgetEditor(w) {
   openSheet(t.name, body);
 }
 
+// A new widget starts on something the dashboard does not show yet, rather
+// than repeating the CPU gauge.
+function unusedSensor(conn, widgets) {
+  const sid = conn.server.id, used = new Set(widgets.map((w) => w.sensor));
+  if (used.has(`${sid}:mem.used`)) used.add(`${sid}:mem.used_pct`);
+  const wanted = ['cpu.total', 'mem.used_pct', 'gpu.0.util', 'cpu.power', 'gpu.0.power', 'temp.cpu', 'gpu.0.temp', 'gpu.0.mem_pct', 'cpu.freq', 'net.rx', 'net.tx'];
+  const id = [...wanted, ...conn.sensors.keys()].find((k) => conn.sensors.has(k) && !used.has(`${sid}:${k}`));
+  return `${sid}:${id || 'cpu.total'}`;
+}
+
 function openPalette() {
   const first = conns.get(activeServer()) || conns.values().next().value;
   const add = (type) => {
     const t = TYPES[type], p = profile();
     const w = { id: uid(), type, x: 0, y: Math.max(0, ...p.widgets.map((x) => x.y + x.h)), w: t.w, h: t.h };
-    if (t.sensor && first) w.sensor = `${first.server.id}:cpu.total`;
+    if (t.sensor && first) w.sensor = unusedSensor(first, p.widgets);
     if (t.server && first) w.server = first.server.id;
     p.widgets.push(w); save(); render(); openWidgetEditor(w);
     els.get(w.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });

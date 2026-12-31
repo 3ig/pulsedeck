@@ -132,14 +132,26 @@ be opened on the computer running Pulsedeck.
 | CPU package power | yes (IOReport) | only if RAPL is readable¹ | yes (Energy Meter counters) |
 | GPU usage, memory, power | yes (I/O Registry, IOReport) | NVIDIA (`nvidia-smi`), AMD (sysfs) | NVIDIA (`nvidia-smi`); others via performance counters |
 | Everything else a monitoring tool knows | — | — | every HWiNFO reading² |
+| Virtual machines and containers | — | Proxmox VE hosts³ | — |
 
-None of it needs root. `pulsedeck -sensors` prints every reading the machine
-provides. All three columns have been verified on real hardware (Linux and
+Only the Proxmox list needs root. `pulsedeck -sensors` prints every reading
+the machine provides. All three columns have been verified on real hardware (Linux and
 Windows on an AMD CPU with an NVIDIA GPU; the AMD/Intel GPU paths and Linux
 motherboard fans are untested).
 
-¹ Linux keeps the CPU energy counter root-only. To expose CPU power until the
-next reboot: `sudo chmod a+r /sys/class/powercap/intel-rapl:0/energy_uj`.
+¹ Linux keeps the CPU energy counter root-only, because precise power readings
+can leak information between programs. To let just your own user read it, now
+and after every reboot:
+
+```bash
+echo 'ACTION=="add", SUBSYSTEM=="powercap", KERNEL=="intel-rapl:[0-9]", RUN+="/bin/chgrp '"$(id -gn)"' /sys%p/energy_uj", RUN+="/bin/chmod g+r /sys%p/energy_uj"' | sudo tee /etc/udev/rules.d/70-pulsedeck-power.rules
+sudo udevadm control --reload
+sudo udevadm trigger --action=add --subsystem-match=powercap
+```
+
+This grants your primary group. On most distributions that group contains only
+you; if yours is shared (`users`, for example), everyone in it gains access.
+
 Motherboard fans appear once the board's sensor driver is loaded (for example
 `nct6775` or `it87`).
 
@@ -149,6 +161,11 @@ Support* switched on (Settings → General), Pulsedeck publishes every reading
 it shows, grouped as in HWiNFO, and uses its temperatures and fans for the
 standard summary sensors. The free HWiNFO switches shared memory off again
 after 12 hours.
+
+³ On a Proxmox VE host the server lists every VM and container with its
+state, CPU and memory, for the "Proxmox guests" widget. It reads them with
+Proxmox's own `pvesh` tool, which only root may use, so run the server as root
+on the host (no API token needed).
 
 ## Wake with computer (Android)
 
