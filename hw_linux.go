@@ -12,9 +12,21 @@ import (
 func platformTemps() []tempReading { return nil } // generic hwmon path in hw.go is used
 
 // platformFans lists every fan tachometer hwmon exposes (motherboard sensor
-// chips such as nct6775/it87, laptops' embedded controllers, AMD GPUs).
-func platformFans() []fanReading {
-	inputs, _ := filepath.Glob("/sys/class/hwmon/hwmon*/fan*_input")
+// chips such as nct6775/it87, laptops' embedded controllers, AMD GPUs, Macs).
+func platformFans() []fanReading { return hwmonFans("/sys/class/hwmon") }
+
+func hwmonFans(root string) []fanReading {
+	chips, _ := filepath.Glob(filepath.Join(root, "hwmon*"))
+	var inputs []string
+	for _, chip := range chips {
+		found, _ := filepath.Glob(filepath.Join(chip, "fan*_input"))
+		if len(found) == 0 {
+			// Older-style drivers such as applesmc (Intel Macs) keep their
+			// readings on the parent device instead.
+			found, _ = filepath.Glob(filepath.Join(chip, "device", "fan*_input"))
+		}
+		inputs = append(inputs, found...)
+	}
 	var out []fanReading
 	for _, in := range inputs {
 		rpm := sysNum(in)
